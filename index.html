@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Irrigation Connectée - Dashboard</title>
+    <style>
+        :root {
+            --bg-color: #f4f9f4;
+            --card-bg: #ffffff;
+            --text-color: #333;
+            --primary: #2ecc71;
+            --danger: #e74c3c;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            max-width: 600px;
+            width: 100%;
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 30px;
+        }
+        .card {
+            background: var(--card-bg);
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .value {
+            font-size: 3rem;
+            font-weight: bold;
+            color: #3498db;
+            margin: 15px 0;
+        }
+        .status {
+            font-weight: 600;
+            padding: 8px 15px;
+            border-radius: 20px;
+            display: inline-block;
+        }
+        .status.ok { background: #d4edda; color: #155724; }
+        .status.warning { background: #fff3cd; color: #856404; }
+        
+        .switch-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 0;
+            border-bottom: 1px solid #eee;
+        }
+        .switch-container:last-child { border-bottom: none; }
+
+        /* Style des boutons Toggle (interrupteurs) */
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 34px;
+        }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #ccc;
+            transition: .4s;
+            border-radius: 34px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 26px; width: 26px;
+            left: 4px; bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        input:checked + .slider { background-color: var(--primary); }
+        input:checked + .slider:before { transform: translateX(26px); }
+        input:disabled + .slider { background-color: #eaeaea; cursor: not-allowed; }
+    </style>
+
+    <!-- Inclusion des scripts Firebase nécessaires (Version 8 pour la simplicité) -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+</head>
+<body>
+
+    <div class="container">
+        <h1>🌱 Système d'Irrigation Intelligent</h1>
+
+        <!-- Carte Affichage Humidité -->
+        <div class="card">
+            <h3>Humidité du Sol (Valeur brute)</h3>
+            <div id="humidity-val" class="value">--</div>
+            <div id="soil-status" class="status">En attente des données...</div>
+        </div>
+
+        <!-- Carte Commandes et Modes -->
+        <div class="card">
+            <h3>Contrôle du Système</h3>
+            
+            <!-- Choix du Mode -->
+            <div class="switch-container">
+                <span><strong>Mode Manuel</strong> (Désactive l'automatisme)</span>
+                <label class="switch">
+                    <input type="checkbox" id="mode-manuel-switch">
+                    <span class="slider"></span>
+                </label>
+            </div>
+
+            <!-- Bouton Pompe (uniquement actif en mode manuel) -->
+            <div class="switch-container">
+                <span><strong>Actionner la Pompe</strong></span>
+                <label class="switch">
+                    <input type="checkbox" id="pompe-switch" disabled>
+                    <span class="slider"></span>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 🛠️ CONFIGURATION FIREBASE 🛠️ ---
+        const firebaseConfig = {
+            databaseURL: "https://foro-ia-default-rtdb.firebaseio.com"
+        };
+        
+        // Initialisation de Firebase
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        // Références des éléments HTML
+        const humidityVal = document.getElementById('humidity-val');
+        const soilStatus = document.getElementById('soil-status');
+        const modeManuelSwitch = document.getElementById('mode-manuel-switch');
+        const pompeSwitch = document.getElementById('pompe-switch');
+
+        // --- 1. ÉCOUTE DES DONNÉES EN DIRECT (Firebase -> Site Web) ---
+        
+       // Écouter la valeur de l'humidité en %
+        database.ref('/systeme/humidite').on('value', (snapshot) => {
+            const val = snapshot.val();
+            if (val !== null) {
+                // On affiche la valeur suivie du signe %
+                humidityVal.innerText = val + " %";
+                
+                // Si l'humidité est en dessous de 35%, le sol est considéré comme sec
+                if (val < 35) {
+                    soilStatus.innerText = "⚠️ Sol Sec - Arrosage requis !";
+                    soilStatus.className = "status warning";
+                } else {
+                    soilStatus.innerText = "✅ Sol Humide - Tout va bien";
+                    soilStatus.className = "status ok";
+                }
+            }
+        });
+
+        // Écouter l'état du Mode Manuel
+        database.ref('/systeme/mode_manuel').on('value', (snapshot) => {
+            const isManuel = snapshot.val() || false;
+            modeManuelSwitch.checked = isManuel;
+            
+            // On active ou désactive l'interrupteur de la pompe selon le mode
+            pompeSwitch.disabled = !isManuel;
+        });
+
+        // Écouter l'état de la pompe manuelle
+        database.ref('/systeme/pompe_manuelle').on('value', (snapshot) => {
+            pompeSwitch.checked = snapshot.val() || false;
+        });
+
+
+        // --- 2. ENVOI DES COMMANDES (Site Web -> Firebase) ---
+
+        // Clic sur le bouton Mode Manuel
+        modeManuelSwitch.addEventListener('change', (e) => {
+            database.ref('/systeme/mode_manuel').set(e.target.checked);
+        });
+
+        // Clic sur le bouton Pompe
+        pompeSwitch.addEventListener('change', (e) => {
+            database.ref('/systeme/pompe_manuelle').set(e.target.checked);
+        });
+    </script>
+</body>
+</html>
